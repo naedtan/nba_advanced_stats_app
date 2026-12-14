@@ -8,13 +8,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
+import sys
 import unicodedata
 
 from fastapi import APIRouter, HTTPException
 
-from .. import nba
+from .. import config, nba
 from ..nba import cache
+
+log = logging.getLogger(__name__)
+MODEL_DIR = config.ROOT / "model"
 
 router = APIRouter(prefix="/api", tags=["projections"])
 TTL = 15 * 60
@@ -27,9 +32,15 @@ def _norm(name: str) -> str:
 
 
 def _model():
+    if not (MODEL_DIR / "project.py").exists():
+        return None
+    # The model's modules import each other by bare name (from dataset import ...).
+    if str(MODEL_DIR) not in sys.path:
+        sys.path.insert(0, str(MODEL_DIR))
     try:
-        from model.project import project_slate  # type: ignore
-    except ImportError:
+        from project import project_slate  # type: ignore
+    except ImportError as exc:
+        log.warning("model/ is present but failed to import (install model/requirements.txt?): %s", exc)
         return None
     return project_slate
 
