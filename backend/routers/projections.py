@@ -57,9 +57,16 @@ def projections(date: str, scoring: str | None = None):
     except Exception as exc:
         raise HTTPException(503, f"Projections failed to run: {exc}")
     try:
-        index = {(_norm(p["name"]), p["team"]): p["id"] for p in nba.player_summaries()}
+        players = nba.player_summaries()
     except Exception:
-        index = {}
+        players = []
+    by_name_team = {(_norm(p["name"]), p["team"]): p["id"] for p in players}
+    # Team codes can differ between Sleeper and NBA.com, so fall back to a unique name.
+    by_name: dict[str, int | None] = {}
+    for p in players:
+        key = _norm(p["name"])
+        by_name[key] = None if key in by_name else p["id"]
     for r in rows:
-        r["nbaId"] = index.get((_norm(r.get("name", "")), r.get("team")))
+        key = _norm(r.get("name", ""))
+        r["nbaId"] = by_name_team.get((key, r.get("team"))) or by_name.get(key)
     return {"available": True, "rows": rows}

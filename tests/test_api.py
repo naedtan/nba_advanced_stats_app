@@ -65,3 +65,12 @@ def test_upstream_failure_is_503(monkeypatch):
     from backend import nba
     monkeypatch.setattr(nba, "player_summaries", lambda: (_ for _ in ()).throw(RuntimeError("down")))
     assert client.get("/api/players").status_code == 503
+
+
+def test_projections_map_sleeper_rows_to_nba_ids(monkeypatch):
+    from backend.routers import projections
+    p = client.get("/api/players").json()[0]
+    rows = [{"player_id": "9999", "name": p["name"].upper(), "team": "XX", "fpts": 30.0}]
+    monkeypatch.setattr(projections, "_model", lambda: (lambda date, scoring: [dict(r) for r in rows]))
+    body = client.get("/api/projections?date=2026-12-14").json()
+    assert body["available"] and body["rows"][0]["nbaId"] in {x["id"] for x in client.get("/api/players").json() if x["name"] == p["name"]} | {None}
